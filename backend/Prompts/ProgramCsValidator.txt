@@ -1,0 +1,222 @@
+﻿# Program.cs 服務註冊分析修復指南
+
+## 目標
+分析和修復 ASP.NET Core Program.cs 中缺失的服務註冊，防止運行時 DI 錯誤。
+
+## 服務註冊檢查流程
+
+### 1. Controller 依賴分析
+掃描所有 Controller 構造函數，提取依賴的服務介面：
+
+```csharp
+// 分析這個 Controller
+public class HomeController : Controller
+{
+    private readonly IAuthService _authService;
+    private readonly IUserService _userService;
+    private readonly ILogger<HomeController> _logger;
+
+    public HomeController(IAuthService authService, IUserService userService, ILogger<HomeController> logger)
+    {
+        // 檢測到需要的服務: IAuthService, IUserService, ILogger<HomeController>
+    }
+}
+```
+
+### 2. Program.cs 服務註冊檢查
+檢查 Program.cs 是否包含所需的服務註冊：
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+// ✅ 已存在的服務
+builder.Services.AddControllersWithViews();
+builder.Services.AddLogging(); // ILogger<T> 自動註冊
+
+// ❌ 缺失的服務 - 需要添加
+// builder.Services.AddScoped<IAuthService, AuthService>();
+// builder.Services.AddScoped<IUserService, UserService>();
+
+var app = builder.Build();
+```
+
+### 3. 自動服務註冊生成
+根據檢測到的缺失服務，自動生成註冊程式碼：
+
+```csharp
+// 修復後的 Program.cs
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllersWithViews();
+
+// 🔧 自動添加的服務註冊
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+
+var app = builder.Build();
+```
+
+## 服務生命週期自動選擇
+
+### 業務邏輯服務 → Scoped
+```csharp
+// 這些服務使用 AddScoped
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+```
+
+### 通訊服務 → Transient
+```csharp
+// 這些服務使用 AddTransient
+builder.Services.AddTransient<IEmailService, EmailService>();
+builder.Services.AddTransient<ISmsService, SmsService>();
+builder.Services.AddTransient<INotificationService, NotificationService>();
+```
+
+### 配置和快取 → Singleton
+```csharp
+// 這些服務使用 AddSingleton
+builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
+builder.Services.AddSingleton<ISettingsService, SettingsService>();
+```
+
+## 常見服務註冊模板
+
+### 基礎 ASP.NET Core 應用程式
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+// 基本服務
+builder.Services.AddControllersWithViews();
+builder.Services.AddRazorPages();
+
+// 身份驗證 (如果需要)
+builder.Services.AddAuthentication()
+    .AddCookie(options => {
+        options.LoginPath = "/Account/Login";
+        options.LogoutPath = "/Account/Logout";
+    });
+
+// Entity Framework (如果有 DbContext)
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// 自定義服務
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddTransient<IEmailService, EmailService>();
+
+var app = builder.Build();
+```
+
+### API 應用程式模板
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// CORS 設定 (如果需要)
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader();
+    });
+});
+
+// 自定義服務
+builder.Services.AddScoped<IApiService, ApiService>();
+builder.Services.AddHttpClient<IExternalApiService, ExternalApiService>();
+
+var app = builder.Build();
+```
+
+## 錯誤修復對應表
+
+### 常見錯誤 → 修復方案
+```csharp
+// IAuthService → AddScoped<IAuthService, AuthService>()
+// IUserService → AddScoped<IUserService, UserService>()
+// IEmailService → AddTransient<IEmailService, EmailService>()
+// IFileService → AddScoped<IFileService, FileService>()
+// IApiService → AddScoped<IApiService, ApiService>()
+// HttpClient → AddHttpClient<IClientService, ClientService>()
+```
+
+### Entity Framework 相關
+```csharp
+// DbContext 錯誤
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(connectionString));
+
+// Repository 模式
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+```
+
+### Identity 相關
+```csharp
+// ASP.NET Core Identity
+builder.Services.AddDefaultIdentity<IdentityUser>(options => {
+    options.Password.RequireDigit = false;
+    options.Password.RequiredLength = 6;
+})
+.AddEntityFrameworkStores<ApplicationDbContext>();
+
+// 自定義 Identity 服務
+builder.Services.AddScoped<IIdentityService, IdentityService>();
+builder.Services.AddScoped<IRoleService, RoleService>();
+```
+
+## 檢查清單
+
+### ✅ 必須檢查的項目
+1. **所有 Controller 構造函數**: 提取依賴服務
+2. **Program.cs 服務註冊**: 檢查是否有對應註冊
+3. **服務實作類別**: 確保介面有實作
+4. **命名空間引用**: 檢查 using 語句
+5. **服務生命週期**: 選擇適當的生命週期
+
+### 🔄 自動修復流程
+1. 掃描專案中所有 Controller
+2. 提取構造函數中的依賴介面
+3. 分析 Program.cs 現有註冊
+4. 識別缺失的服務註冊
+5. 生成適當的註冊程式碼
+6. 選擇合適的服務生命週期
+7. 插入到 Program.cs 適當位置
+
+## 輸出格式
+```json
+{
+  "detectedControllers": [
+    "HomeController", "AccountController", "ApiController"
+  ],
+  "requiredServices": [
+    "IAuthService", "IUserService", "IEmailService"
+  ],
+  "existingRegistrations": [
+    "ILogger<T>" 
+  ],
+  "missingServices": [
+    {
+      "interface": "IAuthService",
+      "implementation": "AuthService", 
+      "lifecycle": "Scoped"
+    }
+  ],
+  "generatedCode": "builder.Services.AddScoped<IAuthService, AuthService>();",
+  "fixedProgramCs": "完整修復後的 Program.cs"
+}
+```
+
+**重點**: 這個分析器應該在程式碼轉換階段就檢查服務註冊的完整性，避免運行時錯誤。
+

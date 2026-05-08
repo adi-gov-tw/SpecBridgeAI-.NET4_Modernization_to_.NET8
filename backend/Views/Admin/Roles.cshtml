@@ -1,0 +1,23 @@
+@model IEnumerable<CodeUpdateAIBackEnd.Models.RoleDto>
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Roles Management";
+}
+<h2>Roles</h2>
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var role in Model)
+        {
+            <tr>
+                <td>@role.Name</td>
+                <td>@role.Description</td>
+            </tr>
+        }
+    </tbody>
+</table>

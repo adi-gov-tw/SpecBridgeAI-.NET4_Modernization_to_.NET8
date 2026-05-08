@@ -1,0 +1,15 @@
+{
+  "LLMProvider": "OpenAI",
+  "OpenAIService": {
+    "BaseUrl": "https://api.openai.com/v1/chat/completions",
+    "ApiKey": "sk-your-actual-openai-api-key-here",
+    "ModelId": "gpt-4o-mini",
+    "Temperature": 0
+  },
+  "GptOssService": {
+    "ApiKey": "YOUR-GPT-OSS-API-KEY"
+  },
+  "FileStorageSettings": {
+    "BasePath": "var"
+  }
+}

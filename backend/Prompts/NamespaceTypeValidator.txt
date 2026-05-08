@@ -1,0 +1,191 @@
+﻿# C# 命名空間和類型修復指南
+
+## 目標
+修復 CS0103 類型的錯誤，特別是缺少 using 語句或類型不存在的問題。
+
+## 常見類型缺失問題
+
+### 1. CS0103 - 名稱不存在於目前的內容中
+**錯誤**: `error CS0103: 名稱 'JsonNode' 不存在於目前的內容中`
+
+### System.Text.Json 相關類型
+```csharp
+// 缺少的 using 語句
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+// 常見類型
+- JsonNode
+- JsonObject  
+- JsonArray
+- JsonValue
+- JsonDocument
+- JsonElement
+- JsonSerializer
+```
+
+### 2. ASP.NET Core 相關命名空間
+```csharp
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+```
+
+### 3. Entity Framework Core
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+```
+
+### 4. 常見 .NET 類型
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Text;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Linq;
+```
+
+## 自動修復策略
+
+### 1. 類型對應表
+```json
+{
+  "JsonNode": "System.Text.Json.Nodes",
+  "JsonObject": "System.Text.Json.Nodes", 
+  "JsonArray": "System.Text.Json.Nodes",
+  "JsonDocument": "System.Text.Json",
+  "JsonSerializer": "System.Text.Json",
+  "HttpClient": "System.Net.Http",
+  "HttpContext": "Microsoft.AspNetCore.Http",
+  "IConfiguration": "Microsoft.Extensions.Configuration",
+  "ILogger": "Microsoft.Extensions.Logging",
+  "ClaimsPrincipal": "System.Security.Claims",
+  "IdentityUser": "Microsoft.AspNetCore.Identity",
+  "Controller": "Microsoft.AspNetCore.Mvc",
+  "DbContext": "Microsoft.EntityFrameworkCore"
+}
+```
+
+### 2. 修復模式
+
+#### JSON 處理修復
+```csharp
+// 問題程式碼
+JsonNode node = JsonNode.Parse(jsonString);
+
+// 修復後
+using System.Text.Json.Nodes;
+
+JsonNode? node = JsonNode.Parse(jsonString);
+```
+
+#### HTTP 客戶端修復
+```csharp
+// 問題程式碼  
+HttpClient client = new HttpClient();
+
+// 修復後
+using System.Net.Http;
+
+HttpClient client = new HttpClient();
+```
+
+#### 配置服務修復
+```csharp
+// 問題程式碼
+IConfiguration config;
+
+// 修復後  
+using Microsoft.Extensions.Configuration;
+
+IConfiguration config;
+```
+
+### 3. 常見錯誤模式檢測
+
+#### 檢測關鍵字
+- `JsonNode`, `JsonObject`, `JsonArray` → `System.Text.Json.Nodes`
+- `JsonDocument`, `JsonSerializer` → `System.Text.Json`
+- `HttpClient`, `HttpResponseMessage` → `System.Net.Http`
+- `IConfiguration`, `ConfigurationBuilder` → `Microsoft.Extensions.Configuration`
+- `ILogger`, `LogLevel` → `Microsoft.Extensions.Logging`
+- `ClaimsPrincipal`, `Claim` → `System.Security.Claims`
+- `Controller`, `ActionResult` → `Microsoft.AspNetCore.Mvc`
+- `DbContext`, `DbSet` → `Microsoft.EntityFrameworkCore`
+
+### 4. .NET 8 特定更新
+
+#### 新的 JSON API
+```csharp
+using System.Text.Json.Nodes;
+
+// .NET 8 推薦方式
+JsonNode? config = JsonNode.Parse(configJson);
+JsonObject? settings = config?.AsObject();
+```
+
+#### 改進的 HTTP 客戶端
+```csharp
+using System.Net.Http;
+using System.Net.Http.Json;
+
+// 使用 JSON 擴展方法
+var response = await httpClient.GetFromJsonAsync<UserModel>(url);
+```
+
+## 修復檢查清單
+
+### ✅ 必須檢查的項目
+1. **JSON 處理**: 確保包含 `System.Text.Json` 相關命名空間
+2. **HTTP 客戶端**: 檢查 `System.Net.Http` 引用
+3. **ASP.NET Core**: 驗證 MVC 和身份驗證命名空間
+4. **Entity Framework**: 確保 EF Core 命名空間正確
+5. **配置和日誌**: 檢查 Extensions 命名空間
+6. **安全性**: 驗證 Claims 和 Identity 命名空間
+
+### 🔄 自動修復流程
+1. 掃描錯誤訊息中的類型名稱
+2. 查找類型對應的命名空間
+3. 檢查檔案是否已包含該 using 語句
+4. 如果缺少則自動添加到檔案頂部
+5. 驗證修復後的編譯狀況
+
+## 輸出格式
+```json
+{
+  "missingUsings": [
+    {
+      "namespace": "System.Text.Json.Nodes",
+      "reason": "JsonNode 類型需要此命名空間",
+      "types": ["JsonNode", "JsonObject"]
+    }
+  ],
+  "addedUsings": [
+    "using System.Text.Json.Nodes;"
+  ],
+  "fixedCode": "修復後的程式碼（包含新的 using 語句）",
+  "isResolved": true
+}
+```
+
+## .NET 8 特殊注意事項
+
+### 1. 新的 JSON API 變更
+- 優先使用 `System.Text.Json` 而不是 `Newtonsoft.Json`
+- `JsonNode` 和相關類型的新語法
+- Nullable reference types 的支援
+
+### 2. 破壞性變更
+- 某些舊的 API 可能已過時
+- 新的安全性要求
+- 效能改進的新模式
+
+**重點**: 始終優先使用 .NET 8 的內建 JSON API，避免外部相依性。
+

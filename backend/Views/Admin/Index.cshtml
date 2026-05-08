@@ -1,0 +1,11 @@
+@model CodeUpdateAIBackEnd.Models.AdminDashboardViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Admin Dashboard";
+}
+<h2>Admin Dashboard</h2>
+<ul>
+    <li>Total Users: @Model.TotalUsers</li>
+    <li>Active Sessions: @Model.ActiveSessions</li>
+    <li>System Status: @Model.SystemStatus</li>
+</ul>

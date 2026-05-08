@@ -1,0 +1,243 @@
+﻿# ASP.NET Core 依賴注入修復指南
+
+## 目標
+修復 ASP.NET Core 依賴注入 (DI) 相關的運行時錯誤，特別是服務無法解析的 InvalidOperationException。
+
+## 常見 DI 錯誤類型
+
+### 1. InvalidOperationException - 無法解析服務
+**錯誤**: `Unable to resolve service for type 'Namespace.Services.IServiceName' while attempting to activate 'Namespace.Controllers.ControllerName'`
+
+**根本原因**: 
+- 服務介面或實作類別未在 DI 容器中註冊
+- 服務生命週期設定錯誤
+- 循環依賴問題
+
+### 2. 常見錯誤模式檢測
+```csharp
+// 錯誤關鍵字
+- "Unable to resolve service for type"
+- "while attempting to activate" 
+- "InvalidOperationException"
+- "ActivatorUtilities.ThrowHelperUnableToResolveService"
+- "ServiceProvider"
+```
+
+## 自動修復策略
+
+### 1. 服務註冊檢查與修復
+
+#### Program.cs (.NET 6+) 標準模式
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+// 基本服務註冊
+builder.Services.AddControllersWithViews();
+
+// 👉 常見缺失的服務註冊
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IFileService, FileService>();
+builder.Services.AddScoped<ILogService, LogService>();
+
+// Entity Framework
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// Identity 服務
+builder.Services.AddDefaultIdentity<IdentityUser>()
+    .AddEntityFrameworkStores<ApplicationDbContext>();
+
+// 自訂服務
+builder.Services.AddTransient<IEmailSender, EmailSender>();
+builder.Services.AddSingleton<IConfiguration>(builder.Configuration);
+
+var app = builder.Build();
+```
+
+#### Startup.cs (舊版模式) 修復
+```csharp
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddControllersWithViews();
+    
+    // 👉 添加缺失的服務註冊
+    services.AddScoped<IAuthService, AuthService>();
+    services.AddScoped<IUserService, UserService>();
+    
+    // DbContext 註冊
+    services.AddDbContext<ApplicationDbContext>(options =>
+        options.UseSqlServer(Configuration.GetConnectionString("DefaultConnection")));
+}
+```
+
+### 2. 服務生命週期選擇指南
+
+#### Scoped (建議大部分業務邏輯服務)
+```csharp
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+```
+
+#### Transient (無狀態、輕量級服務)
+```csharp
+builder.Services.AddTransient<IEmailService, EmailService>();
+builder.Services.AddTransient<INotificationService, NotificationService>();
+builder.Services.AddTransient<IValidationService, ValidationService>();
+```
+
+#### Singleton (全域共享、配置服務)
+```csharp
+builder.Services.AddSingleton<IConfiguration>(builder.Configuration);
+builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
+builder.Services.AddSingleton<ISettingsService, SettingsService>();
+```
+
+### 3. 自動檢測和修復流程
+
+#### 從錯誤訊息提取服務資訊
+```csharp
+// 錯誤分析模式
+string errorMessage = "Unable to resolve service for type 'ConvertedProject.Services.IAuthService'";
+// 提取: IAuthService
+// 推斷: AuthService (移除 'I' 前綴)
+// 生成: builder.Services.AddScoped<IAuthService, AuthService>();
+```
+
+#### Controller 構造函數分析
+```csharp
+// 分析 Controller 需要的服務
+public class HomeController : Controller
+{
+    private readonly IAuthService _authService;        // → AddScoped<IAuthService, AuthService>()
+    private readonly IUserService _userService;        // → AddScoped<IUserService, UserService>()
+    private readonly ILogger<HomeController> _logger;  // → 通常已自動註冊
+
+    public HomeController(IAuthService authService, IUserService userService, ILogger<HomeController> logger)
+    {
+        _authService = authService;
+        _userService = userService;
+        _logger = logger;
+    }
+}
+```
+
+## 常見服務註冊模式
+
+### 1. 業務邏輯服務
+```csharp
+// 認證相關
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+// 用戶管理
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IRoleService, RoleService>();
+
+// 業務邏輯
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+```
+
+### 2. 基礎設施服務
+```csharp
+// 通訊服務
+builder.Services.AddTransient<IEmailService, EmailService>();
+builder.Services.AddTransient<ISmsService, SmsService>();
+
+// 檔案處理
+builder.Services.AddScoped<IFileService, FileService>();
+builder.Services.AddScoped<IImageService, ImageService>();
+
+// 外部 API
+builder.Services.AddHttpClient<IApiService, ApiService>();
+```
+
+### 3. 資料存取服務
+```csharp
+// Repository 模式
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+
+// Unit of Work
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+// DbContext
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(connectionString));
+```
+
+## 修復檢查清單
+
+### ✅ 必須檢查的項目
+1. **Controller 構造函數**: 檢查所有注入的介面
+2. **Program.cs 服務註冊**: 確保所有介面都有對應註冊
+3. **服務生命週期**: 選擇適當的 Scoped/Transient/Singleton
+4. **實作類別存在**: 確保介面有對應的實作類別
+5. **命名空間引用**: 確保 using 語句正確
+6. **循環依賴**: 檢查服務之間是否有循環引用
+
+### 🔄 自動修復流程
+1. 掃描錯誤訊息提取服務類型
+2. 分析 Controller 構造函數找出所有依賴
+3. 檢查 Program.cs 中是否已註冊
+4. 生成缺失的服務註冊程式碼
+5. 選擇適當的服務生命週期
+6. 驗證實作類別是否存在
+
+## 輸出格式
+```json
+{
+  "missingServices": [
+    {
+      "interface": "IAuthService",
+      "implementation": "AuthService",
+      "lifecycle": "Scoped",
+      "registration": "builder.Services.AddScoped<IAuthService, AuthService>();"
+    }
+  ],
+  "detectedDependencies": [
+    "IAuthService", "IUserService", "ILogger<HomeController>"
+  ],
+  "fixedProgramCs": "修復後的 Program.cs 程式碼",
+  "additionalUsings": [
+    "using ConvertedProject.Services;"
+  ],
+  "isResolved": true
+}
+```
+
+## .NET 8 最佳實務
+
+### 1. 最小 API 整合
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+// 服務註冊
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddScoped<IAuthService, AuthService>();
+
+var app = builder.Build();
+
+// API 端點
+app.MapGet("/api/auth", (IAuthService authService) => authService.GetCurrentUser());
+```
+
+### 2. 鍵化服務 (Keyed Services)
+```csharp
+builder.Services.AddKeyedScoped<IEmailService, SmtpEmailService>("smtp");
+builder.Services.AddKeyedScoped<IEmailService, SendGridEmailService>("sendgrid");
+
+// 使用
+public HomeController([FromKeyedServices("smtp")] IEmailService emailService)
+{
+    // ...
+}
+```
+
+**重點**: 優先修復缺失的服務註冊，這是運行時錯誤的最常見原因！
+

@@ -1,0 +1,21 @@
+﻿Please transform the following system design document into a formal System Architecture (SA) document. The SA document should be well-structured, comprehensive, and ready for technical review. Expand on the provided information, infer relationships between components, and present it in a professional format.
+
+**Input System Design Document:**
+```markdown
+{{systemDesignDocument}}
+```
+
+**Instructions:**
+- Start with a high-level overview of the system architecture.
+- Detail each major component, its role, and its key dependencies.
+- Describe the data flow and interactions between components.
+- Use clear headings, subheadings, and lists to structure the document.
+- Ensure the final output is a single, coherent markdown document.
+- **After the main SA document content, please include a section titled "文件分析與評估" (Document Analysis and Evaluation) with the following subsections, all in Traditional Chinese:**
+  - **主要亮點 (Key Highlights):** Summarize the strengths and important aspects of the generated SA document.
+  - **潛在改進點 (Potential Improvements):** Identify areas where the SA document could be further enhanced or clarified.
+  - **內容完整性評估 (Content Completeness Assessment):** Evaluate if all necessary aspects of a system architecture are covered.
+  - **清晰度與可讀性評估 (Clarity and Readability Assessment):** Assess how easy the document is to understand and navigate.
+
+**Generated System Architecture Document:**
+

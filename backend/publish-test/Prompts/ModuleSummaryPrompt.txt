@@ -1,0 +1,9 @@
+﻿以下是「{{ModuleName}}」資料夾的檔案 metadata 與 code snippets，請你：
+
+1. 分析這個模組的責任與功能。
+
+2. 幫我寫出模組說明章節草稿（200～300 字）
+
+Metadata：
+{{Metadata}}
+

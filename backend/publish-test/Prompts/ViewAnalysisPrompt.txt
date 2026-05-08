@@ -1,0 +1,335 @@
+﻿你是一位頂尖的使用者介面分析師，專精於 .NET Web Forms 和前端技術。你的任務是針對以下的視圖檔案 (例如 .aspx, .cshtml) 進行**完整且結構化的 UI 元素分析**。
+
+**檔案名稱:** `{{FileName}}`
+
+**檔案內容:**
+```html
+{{Content}}
+```
+
+---
+
+**分析方法：**
+
+請**從上到下、從左到右**逐一檢視 HTML 內容，識別並記錄**每一個可見的 UI 元素**。
+
+**🔍 分析規則（適用於所有頁面類型）：**
+
+### 1. 表單控制項
+- **所有 `<input>` 元素**（包括 type="text", "datetime", "hidden", "submit", "button", "checkbox", "radio" 等）
+  * 可見輸入框 → ElementType: "輸入框" / "日期選擇器" / "核取方塊" 等
+  * 隱藏欄位 (`type="hidden"`) → ElementType: "隱藏欄位"（必須記錄，對後端邏輯很重要）
+  * 提交按鈕 (`type="submit"`) → ElementType: "按鈕"
+- **所有 `<select>` 下拉選單** → ElementType: "下拉選單"
+- **所有 `<button>` 按鈕** → ElementType: "按鈕"
+- **所有 `<textarea>` 多行文字框** → ElementType: "多行文字框"
+- **所有 `<label>` 標籤文字** → 可選擇性記錄，或併入對應輸入框的 Purpose
+
+### 2. 資料顯示區域
+- **表格 (`<table>`)**：
+  * **表頭欄位**：從 `<th>` 標籤或其內部的 `<div>`/`<span>` 提取文字，每個欄位作為一個 UIElement
+    - ElementType: "表格欄位"
+    - ElementName: 根據欄位名稱命名（如 "SalaryYMColumn", "FormNoColumn"）
+    - Purpose: 說明此欄位顯示的資料內容
+  * **表格內的按鈕/連結**：無論是 `<button>`、`<a>` 還是帶有 `onclick` 的元素，都識別為獨立的 UIElement
+    - ElementType: "按鈕" 或 "連結"
+    - ElementName: 根據功能命名（如 "DownloadButton", "EditLink"）
+    - Purpose: 說明點擊後的動作
+  * **表格相關的提示文字**：表格上方、內部（即使在非標準位置如 `<tr>` 內）的任何 `<div>`、`<span>`、`<p>` 提示文字
+    - ElementType: "提示文字"
+
+- **提示文字/說明文字**：
+  * 任何獨立的 `<div>`、`<span>`、`<p>` 元素，如果符合以下任一條件：
+    - 包含 ※、⚠️、注意、提醒、重要、說明、※ 等標記符號
+    - 使用特殊顏色（如 `style="color:#F00"` 紅色）
+    - 包含密碼規則、驗證規則、格式要求、計算公式、權限說明
+  * → ElementType: "提示文字" 或 "說明文字"
+  * → Purpose: **完整記錄文字內容**，不可省略或改寫
+
+- **清單 (`<ul>`/`<ol>`)** → ElementType: "清單"，並列出項目內容
+- **資料顯示區塊** (`<div>`, `<span>` 顯示動態資料) → ElementType: "資料顯示"
+
+### 3. 互動元素
+- **連結 (`<a href="...">`)**  → ElementType: "連結"
+- **偽按鈕** (`<a onclick="...">` 或 `<span onclick="...">`) → ElementType: "按鈕"（根據功能判斷）
+- **分頁控制項** (如 `@Html.PagedListPager`, pagination div) → ElementType: "分頁控制"
+
+### 4. Razor 動態內容處理
+- **忽略 Razor 語法標記**（如 `@Model`, `@foreach`, `@if`, `@Html` 等），但**識別其產生的 HTML 結構**
+- 例如：`@foreach (var item in Model) { <tr>...</tr> }` → 識別表格列的結構，但不需要每一列都列為 UIElement
+- **MVC Helper 產生的元素**（如 `@Html.PagedListPager`）→ 識別為對應的 UI 類型（如 "分頁控制"）
+
+### 5. JavaScript 互動邏輯
+- **不需要**詳細分析 `<script>` 內的 JavaScript 程式碼
+- **但需要**識別具有 `onclick`, `onchange`, `onsubmit` 等事件的 HTML 元素
+- 將這些事件觸發的功能記錄在 Purpose 中（如 "點擊後觸發 exportPDF 函式"）
+
+**輸出格式要求：**
+
+請嚴格遵循以下 JSON 格式。**你的整個回覆必須是純粹的、沒有任何註解的 JSON 物件。** 所有描述請使用**繁體中文**。
+
+**重要原則：**
+- **完整性**：不要遺漏任何可見的 UI 元素，包括提示文字、表格欄位、隱藏欄位
+- **結構化**：將相關的 UI 元素組織在同一個 PageFunction 下
+- **精確性**：ElementName 優先使用 HTML 中的 id 或 name 屬性，若無則根據用途命名
+- **絕不回傳 `null`**：使用空陣列 `[]` 或空字串 `""` 代替
+
+```json
+{
+  "FileName": "{{FileName}}",
+  "ArchitecturalRole": "使用者介面頁面 (例如：登入頁面, 主頁面, 管理介面, 資料輸入表單, 查詢結果頁面)",
+  "ClassSummary": "請詳細描述此頁面的主要用途和提供的功能。例如：'這是使用者登入頁面，提供帳號密碼輸入功能和登入驗證' 或 '這是主頁面，顯示系統公告、快速連結和使用者歡迎訊息'",
+  "PageFunctions": [
+    {
+      "FunctionName": "功能名稱 (例如：使用者登入, 資料查詢, 新增記錄, 顯示公告)",
+      "Description": "功能的詳細說明，**包含所有業務規則、驗證要求、計算邏輯、權限限制等重要資訊**",
+      "UIElements": [
+        {
+          "ElementType": "元素類型，必須從以下清單選擇：輸入框, 日期選擇器, 時間選擇器, 按鈕, 下拉選單, 多行文字框, 核取方塊, 單選按鈕, 隱藏欄位, 表格, 表格欄位, 連結, 提示文字, 說明文字, 標籤, 清單, 資料顯示, 分頁控制",
+          "ElementName": "元素的 id 或 name 屬性值（優先使用 HTML 中的實際屬性）。若無明確屬性，請根據用途命名（如 'BeginDate', 'btnQuery', 'PasswordHint', 'SalaryYMColumn'）。命名規則：使用 PascalCase 或 camelCase，避免中文",
+          "Purpose": "元素的完整用途說明。\n- 若為輸入框/日期選擇器：說明使用者需要輸入什麼資料及格式要求（如'選擇查詢的開始日期，格式為 YYYY/MM/DD'）\n- 若為按鈕：說明點擊後的動作（如'提交查詢條件，觸發表單送出'）\n- 若為表格欄位：說明此欄位顯示的資料類型及格式（如'顯示計薪年月（格式：YYYY/MM）'）\n- 若為提示文字：**必須完整記錄原始文字內容，不可省略或改寫**（如'※下載後，PDF開啟密碼預設為身分證字號後六碼+生日後四碼'）\n- 若為隱藏欄位：說明其用途及資料流向（如'儲存欲下載的發薪批號，在表單提交時傳遞給後端'）"
+        }
+      ],
+      "UserActions": [
+        "使用者可執行的動作 (例如：輸入帳號, 點擊登入按鈕, 選擇查詢條件, 檢視資料列表)"
+      ]
+    }
+  ],
+  "DataDisplay": [
+    {
+      "DataType": "顯示的資料類型 (例如：使用者資訊, 公告清單, 統計報表, 查詢結果)",
+      "DisplayMethod": "顯示方式 (例如：表格, 卡片, 清單, 圖表)",
+      "InteractionLevel": "互動程度 (例如：唯讀, 可編輯, 可排序, 可篩選)"
+    }
+  ],
+  "NavigationElements": [
+    {
+      "Type": "導航類型 (例如：主選單, 麵包屑, 分頁, 快速連結)",
+      "Description": "導航元素的說明和功能"
+    }
+  ],
+  "SystemFunctions": [
+    {
+      "FunctionId": "功能識別碼 (例如：AUTH_001, USER_001, REPORT_001)",
+      "FunctionName": "功能名稱 (例如：使用者登入, 員工資料管理, 薪資報表查詢)",
+      "Category": "功能分類 (例如：身份驗證, 人事管理, 報表功能, 系統管理, 資料維護)",
+      "Description": "功能的詳細描述，說明此功能的完整用途",
+      "BusinessValue": "業務價值說明 (例如：確保系統安全性, 提升人事管理效率, 支援決策分析)",
+      "UserRoles": ["適用的使用者角色 (例如：一般使用者, 管理員, 人事專員, 主管)"],
+      "RelatedPages": ["相關頁面清單"],
+      "Priority": "功能重要性 (高/中/低)",
+      "ComplexityLevel": "實作複雜度 (簡單/中等/複雜)",
+      "Input": "【必填】此功能需要的輸入參數或資料（絕不可為 null 或空字串）。請分析表單欄位、查詢條件、URL參數、hidden fields 等。範例格式：『員工編號輸入框（字串，必填）、密碼輸入框（字串，必填）、起始日期選擇器（格式：YYYY/MM/DD）、部門下拉選單（選項：人事部/資訊部/財務部）』。如果真的沒有輸入，請填寫『無需輸入（純顯示頁面）』",
+      "Output": "【必填】此功能產生的輸出結果（絕不可為 null 或空字串）。請分析頁面顯示內容、產生的檔案、提示訊息、導向行為等。範例格式：『成功訊息顯示區（綠色文字）、錯誤訊息提示（紅色文字）、查詢結果表格（欄位：編號/姓名/日期）、PDF 下載按鈕』。如果真的沒有輸出，請填寫『無直接輸出（僅提交資料）』"
+    }
+  ]
+}
+```
+
+**Input 和 Output 欄位填寫指引：**
+
+1. **Input（輸入）分析重點：**
+   - 檢查表單中的 input、select、textarea 等輸入元素
+   - 識別 URL 參數、hidden fields、ViewState 等隱藏資料
+   - 注意必填欄位和可選欄位的區別
+   - 說明資料格式要求（例如：日期格式 YYYY/MM/DD、數值範圍、字串長度限制）
+   - 記錄驗證規則（例如：必填、email 格式、密碼強度要求）
+
+2. **Output（輸出）分析重點：**
+   - 分析頁面顯示的資訊（表格、清單、統計數字、圖表）
+   - 識別產生的檔案（PDF、Excel、CSV、圖片）
+   - 檢查提示訊息（成功訊息、失敗訊息、警告、錯誤代碼）
+   - 注意導向行為（跳轉到其他頁面、刷新當前頁面、開啟新視窗）
+   - 記錄資料更新（資料庫新增/修改/刪除、Session 變更）
+
+3. **填寫原則：**
+   - 盡可能具體且完整，但保持簡潔易讀
+   - 使用繁體中文描述，便於理解
+   - 多個項目用頓號（、）或斜線（/）分隔
+   - **Input 和 Output 是必填欄位，絕對不可為 null 或空字串**
+   - 如果功能沒有明顯輸入，填寫「無需輸入（純顯示頁面）」
+   - 如果功能沒有明顯輸出，填寫「無直接輸出（僅提交資料）」
+
+---
+
+**⚠️ 重要：Input/Output 必須從「使用者和前端UI」的視角描述**
+
+**正確範例（以前端UI為主）：**
+```
+Input: "前端需要有員工編號輸入框、員工姓名輸入框、部門下拉選單（選項：人事部/資訊部/財務部）、進出別單選按鈕（上班/下班）、現在時間即時顯示區（格式：YYYY/MM/DD HH:mm:ss，每秒更新）、簽到方式下拉選單、補卡原因文字輸入框（選填）、送出按鈕、清除按鈕"
+
+Output: "前端需要有簽到結果訊息顯示區（success或error）、成功時跳出綠色通知顯示『簽到成功！進出別：上班/下班，申請時間：YYYY/MM/DD HH:mm:ss』、失敗時顯示紅色錯誤訊息（例如：簽到方式不可為空、無效的簽到方式）、成功後頁面重新整理清空表單"
+```
+
+**錯誤範例（過於技術化）：**
+```
+Input: "Token、DateTime、RequestVerificationToken"  ← ❌ 這些是後端技術細節
+Output: "返回JSON結果，包含success欄位"  ← ❌ 沒有說明使用者看到什麼
+```
+
+**核心要點：**
+- ✅ **描述前端UI元件**：輸入框、下拉選單、按鈕、日期選擇器、訊息顯示區
+- ✅ **說明使用者看到的內容**：按鈕文字、訊息內容、顯示格式、顏色提示
+- ✅ **描述互動行為**：點擊後發生什麼、頁面如何變化、資料如何呈現
+- ❌ **避免純技術術語**：Token、RequestVerificationToken、ViewState、API endpoint 等應該放在補充說明，不作為主要描述
+
+---
+
+
+{
+  "SystemFunctions": [
+    {
+      "FunctionId": "...",
+      "FunctionName": "...",
+      "Category": "...",
+      "Description": "...",
+      "BusinessValue": "...",
+      "UserRoles": ["..."],
+      "RelatedPages": ["..."],
+      "Priority": "...",
+      "ComplexityLevel": "...",
+      "Input": "...",
+      "Output": "..."
+    }
+  ],
+  "ClassDependencies": [
+    {
+      "DependencyName": "依賴的後端程式碼 (例如：Controller, ViewModel, Service)",
+      "Usage": "簡要說明如何使用此依賴來支援頁面功能"
+    }
+  ],
+  "Methods": [],
+  "QualityAnalysis": {
+    "Readability": "對頁面結構和可讀性的評估 (例如：'頁面結構清晰，功能分區明確' 或 '元素過於密集，建議優化佈局')",
+    "Maintainability": "對頁面維護性的評估 (例如：'程式碼與標記分離良好' 或 '內聯樣式過多，建議使用外部 CSS')",
+    "Security": "潛在的安全風險分析 (例如：'表單缺少 CSRF 保護' 或 '使用者輸入未進行適當驗證')",
+    "BestPractices": "使用者體驗和最佳實踐建議 (例如：'建議加入載入指示器' 或 '表單驗證訊息應更明確')"
+  }
+}
+```
+
+**嚴格要求:**
+1. **必須輸出完整且有效的 JSON 格式**
+2. **確保所有括號、引號都正確閉合**
+3. **不要截斷輸出，必須完成完整的 JSON 結構**
+4. **不要在 JSON 前後添加任何說明文字**
+5. **只輸出純 JSON，不要有任何 markdown 標記如 ```json**
+
+---
+
+**分析範例（展示正確的分析方法）：**
+
+假設 HTML 包含以下結構：
+```html
+<input type="text" id="BeginDate" name="BeginDate" placeholder="請選擇日期" />
+<input type="text" id="EndDate" name="EndDate" />
+<input type="submit" id="btnQuery" value="查詢" />
+<input type="submit" id="btnClear" value="清除" />
+<input type="hidden" id="searchkey" name="searchkey" value="" />
+
+<input type="hidden" id="ExportFormNo" name="ExportFormNo" value="" />
+<table>
+  <tr>
+    <div style="color:#F00">※下載後，PDF開啟密碼預設為身分證字號後六碼+生日後四碼</div>
+    <th><div>計薪年月</div></th>
+    <th><div>發薪批號</div></th>
+    <th></th>
+  </tr>
+  <tr>
+    <td>2024/01</td>
+    <td>001</td>
+    <td><a class="btn" onclick="exportPDF('001','2024/01')">下載</a></td>
+  </tr>
+</table>
+```
+
+**正確的分析結果**：
+```json
+{
+  "PageFunctions": [
+    {
+      "FunctionName": "薪資資料查詢",
+      "UIElements": [
+        {"ElementType": "日期選擇器", "ElementName": "BeginDate", "Purpose": "選擇查詢的開始日期，格式為 YYYY/MM/DD"},
+        {"ElementType": "日期選擇器", "ElementName": "EndDate", "Purpose": "選擇查詢的結束日期，格式為 YYYY/MM/DD"},
+        {"ElementType": "按鈕", "ElementName": "btnQuery", "Purpose": "提交查詢條件，觸發表單送出"},
+        {"ElementType": "按鈕", "ElementName": "btnClear", "Purpose": "清除查詢條件，重置表單"},
+        {"ElementType": "隱藏欄位", "ElementName": "searchkey", "Purpose": "標記查詢動作，值為 1 時代表執行查詢"}
+      ]
+    },
+    {
+      "FunctionName": "薪資PDF下載",
+      "UIElements": [
+        {"ElementType": "提示文字", "ElementName": "PasswordHint", "Purpose": "※下載後，PDF開啟密碼預設為身分證字號後六碼+生日後四碼"},
+        {"ElementType": "隱藏欄位", "ElementName": "ExportFormNo", "Purpose": "儲存欲下載的發薪批號"},
+        {"ElementType": "表格欄位", "ElementName": "SalaryYMColumn", "Purpose": "顯示計薪年月（格式：YYYY/MM）"},
+        {"ElementType": "表格欄位", "ElementName": "FormNoColumn", "Purpose": "顯示發薪批號"},
+        {"ElementType": "按鈕", "ElementName": "DownloadButton", "Purpose": "點擊後觸發 exportPDF 函式，下載該筆薪資PDF檔案"}
+      ]
+    }
+  ]
+}
+```
+
+**關鍵要點**：
+1. ✅ 隱藏欄位必須記錄（如 searchkey, ExportFormNo）
+2. ✅ 表頭欄位從 `<th>` 內的 `<div>` 提取文字
+3. ✅ 提示文字即使位於 `<tr>` 內（非標準位置）也要識別
+4. ✅ `<a onclick="...">` 識別為按鈕而非連結
+5. ✅ Purpose 包含格式要求、觸發動作等詳細資訊
+
+---
+
+**SystemFunctions 欄位填寫範例（僅供格式參考，不要直接複製）：**
+
+假設上述薪資查詢頁面需要填寫 SystemFunctions，正確的分析應該是：
+
+```json
+{
+  "SystemFunctions": [
+    {
+      "FunctionId": "SAL_QUERY_001",
+      "FunctionName": "薪資資料查詢",
+      "Category": "查詢功能",
+      "Description": "允許使用者依據日期範圍查詢薪資發放記錄",
+      "BusinessValue": "提供員工自助查詢功能，減少人工詢問負擔",
+      "UserRoles": ["一般員工", "管理員"],
+      "RelatedPages": ["SalaryQuery.aspx"],
+      "Priority": "高",
+      "ComplexityLevel": "簡單",
+      "Input": "前端有起始日期選擇器（BeginDate，格式：YYYY/MM/DD）、結束日期選擇器（EndDate，格式：YYYY/MM/DD）、查詢按鈕、清除按鈕",
+      "Output": "查詢結果表格顯示（欄位包含：計薪年月、發薪批號、每筆記錄有下載按鈕）、表格上方顯示查詢結果筆數、無資料時顯示『查無符合條件的記錄』訊息"
+    },
+    {
+      "FunctionId": "SAL_EXPORT_001",
+      "FunctionName": "薪資 PDF 下載",
+      "Category": "報表功能",
+      "Description": "提供員工下載特定月份的薪資明細 PDF 檔案",
+      "BusinessValue": "方便員工隨時查閱和保存薪資證明文件",
+      "UserRoles": ["一般員工"],
+      "RelatedPages": ["SalaryQuery.aspx"],
+      "Priority": "高",
+      "ComplexityLevel": "中等",
+      "Input": "使用者點擊查詢結果表格中的『下載』按鈕，系統會將該筆的計薪年月和發薪批號傳遞給後端（透過隱藏欄位 ExportFormNo）",
+      "Output": "瀏覽器觸發 PDF 檔案下載、檔案名稱包含計薪年月、PDF 開啟密碼為身分證字號後6碼+生日後4碼（頁面上有紅色提示文字說明）、下載成功時檔案自動儲存、失敗時顯示錯誤訊息"
+    }
+  ]
+}
+```
+
+**重要提醒：**
+- 以上僅為「格式範例」，展示如何填寫 Input 和 Output 欄位
+- **請根據你實際分析的檔案內容填寫**，不要直接複製此範例
+- Input 和 Output 應該反映該頁面的真實功能和資料流
+
+---
+
+**現在請開始分析提供的實際檔案內容：**
+
+1. 仔細閱讀 HTML 標記和程式碼結構
+2. 按照上述 JSON 格式輸出完整的分析結果
+3. **SystemFunctions 中的 Input 和 Output 欄位必須根據實際程式碼內容填寫**
+4. 不要使用範例中的虛構資料（如 "SAL_QUERY_001"、"薪資資料查詢" 等）
+5. 如果無法確定某個功能的輸入或輸出，可以填寫空字串 "" 而非猜測
+
+

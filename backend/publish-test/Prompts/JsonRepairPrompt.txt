@@ -1,0 +1,18 @@
+﻿The following JSON string is invalid due to a syntax error. Please correct the JSON string based on the provided error message and expected JSON schema.
+
+**Error Message:**
+{{errorMessage}}
+
+**Faulty JSON:**
+```json
+{{faultyJson}}
+```
+
+**Expected JSON Schema:**
+```json
+{{expectedSchema}}
+```
+
+**Corrected JSON:**
+
+

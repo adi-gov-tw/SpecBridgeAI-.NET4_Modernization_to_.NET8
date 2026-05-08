@@ -1,0 +1,280 @@
+using CodeUpdateAIBackEnd.Hubs;
+using CodeUpdateAIBackEnd.Interfaces.Service;
+using CodeUpdateAIBackEnd.Models; // Added
+using CodeUpdateAIBackEnd.Services;
+using CodeUpdateAI.Services.TestValidation;
+using CodeUpdateAI.Interfaces.Service;
+using CodeUpdateAI.Services;
+using Microsoft.AspNetCore.Http.Features; // Added
+using WkHtmlToPdfDotNet;
+using WkHtmlToPdfDotNet.Contracts;
+using Serilog;
+using Serilog.Events;
+
+namespace CodeUpdateAIBackEnd
+{
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            try
+            {
+                var builder = WebApplication.CreateBuilder(args);
+
+            // Configure layered appsettings: base file, environment-specific overrides, and optional local overrides.
+            builder.Configuration
+                .SetBasePath(Directory.GetCurrentDirectory())
+                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
+                .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
+                .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true) // Allow developers to override locally.
+                .AddEnvironmentVariables(); // Permit container/host overrides through environment variables.
+
+            // Configure Serilog for file and console logging
+            var logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+            Directory.CreateDirectory(logDirectory);
+
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+                .MinimumLevel.Override("System", LogEventLevel.Warning)
+                .Enrich.FromLogContext()
+                .WriteTo.Console()
+                .WriteTo.File(
+                    path: Path.Combine(logDirectory, "app-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss}] [{Level:u3}] {Message:lj}{NewLine}{Exception}",
+                    retainedFileCountLimit: 30,
+                    fileSizeLimitBytes: 10 * 1024 * 1024 // 10MB
+                )
+                .CreateLogger();
+
+            builder.Host.UseSerilog();
+
+            // Keep debug logging for development
+            if (builder.Environment.IsDevelopment())
+            {
+                builder.Logging.AddDebug();
+            }
+
+            // Add services to the container.
+            builder.Services.Configure<FileStorageSettings>(builder.Configuration.GetSection("FileStorageSettings"));
+            builder.Services.AddScoped<IProjectAnalysisService, ProjectAnalysisService>();
+            builder.Services.AddScoped<IFileTreeInterface, FileTreeService>();
+            builder.Services.AddSingleton<DependencyRiskService>();
+            builder.Services.Configure<FormOptions>(options =>
+            {
+                options.MultipartBodyLengthLimit = 200 * 1024 * 1024; // 200MB
+            });
+            // Register both LLM clients to support dynamic switching.
+            var analysisSettings = builder.Configuration.GetSection("AnalysisSettings");
+            var timeout = analysisSettings.GetValue<int>("HttpClientTimeoutSeconds", 1200);
+
+            Console.WriteLine($"⏱️ HttpClient 超時設定: {timeout} 秒 ({timeout / 60.0:F1} 分鐘)");
+
+            builder.Services.AddLogging(logging =>
+            {
+                logging.AddConsole();
+                logging.AddDebug();
+            });
+
+            // ✅ 正確註冊: AddHttpClient 本身就會註冊為 Singleton,不需要再次 AddSingleton
+            builder.Services.AddHttpClient<OpenAILLMClient>()
+                .SetHandlerLifetime(TimeSpan.FromMinutes(8))
+                .ConfigureHttpClient(c => 
+                {
+                    c.Timeout = TimeSpan.FromSeconds(timeout);
+                    Console.WriteLine($"✅ OpenAILLMClient HttpClient 超時: {c.Timeout.TotalSeconds} 秒");
+                });
+
+            builder.Services.AddHttpClient<GptOssLLMClient>()
+                .SetHandlerLifetime(TimeSpan.FromMinutes(8))
+                .ConfigureHttpClient(c => 
+                {
+                    c.Timeout = TimeSpan.FromSeconds(timeout);
+                });
+
+            builder.Services.AddHttpClient<HuggingFaceLLMClient>()
+                .SetHandlerLifetime(TimeSpan.FromMinutes(8))
+                .ConfigureHttpClient(c => 
+                {
+                    c.Timeout = TimeSpan.FromSeconds(timeout);
+                });
+
+            // Register an LLM client based on the configured default provider.
+            var defaultLlmProvider = builder.Configuration["LLMProvider"] ?? "GptOss";
+            if (defaultLlmProvider.Equals("OpenAI", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Services.AddScoped<ILLMClient>(sp => sp.GetRequiredService<OpenAILLMClient>());
+            }
+            else if (defaultLlmProvider.Equals("HuggingFace", StringComparison.OrdinalIgnoreCase))
+            {
+                builder.Services.AddScoped<ILLMClient>(sp => sp.GetRequiredService<HuggingFaceLLMClient>());
+            }
+            else
+            {
+                builder.Services.AddScoped<ILLMClient>(sp => sp.GetRequiredService<GptOssLLMClient>());
+            }
+
+            // Register supporting services required by the conversion pipeline.
+            // TokenizerService as Singleton to be used by Singleton LLM clients
+            builder.Services.AddSingleton<ITokenizerService, HuggingFaceTokenizerService>();
+            builder.Services.AddScoped<IOpenAiService, OpenAiService>();
+            builder.Services.AddScoped<IModuleListService, ModuleListService>();
+            builder.Services.AddScoped<IModuleListDocumentService, ModuleListDocumentService>();
+            builder.Services.AddSingleton<UsingStatementAnalyzer>();
+            //builder.Services.AddScoped<IChunkingService, ChunkingService>();
+            
+            // 🆕 LLM Prompt 規則服務
+            builder.Services.AddSingleton<LLMPromptRulesService>();
+            
+            // 🆕 LLM 配置服務 (Singleton 以保持配置一致性)
+            builder.Services.AddSingleton<ILlmConfigService, LlmConfigService>();
+
+            builder.Services.AddScoped<IFileFilterService, FileFilterService>();
+            builder.Services.AddScoped<IRoslynAnalysisService, RoslynAnalysisService>();
+            builder.Services.AddScoped<ICshtmlAnalysisService, CshtmlAnalysisService>();
+            builder.Services.AddScoped<ISystemArchitectureService, SystemArchitectureService>();
+            builder.Services.AddSingleton(typeof(IConverter), new SynchronizedConverter(new PdfTools()));
+            builder.Services.AddSingleton<IReportJobService, ReportJobService>();
+            builder.Services.AddScoped<ISaDocumentService, SaDocumentService>();
+            builder.Services.AddScoped<ISystemDesignDocumentService, SystemDesignDocumentService>();
+            builder.Services.AddScoped<ISystemFunctionListService, SystemFunctionListService>();
+            builder.Services.AddScoped<CodeUpdateAIBackEnd.Interfaces.Service.IProjectUploadService, CodeUpdateAIBackEnd.Services.ProjectUploadService>();
+            builder.Services.AddScoped<CodeUpdateAIBackEnd.Interfaces.Service.IProjectScannerService, CodeUpdateAIBackEnd.Services.ProjectScannerService>();
+            builder.Services.AddScoped<IManifestServiceInterface, CodeUpdateAIBackEnd.Services.ManifestService>();
+
+            // Core code-conversion services.
+            builder.Services.AddScoped<IFileAnalysisService, FileAnalysisService>();
+            builder.Services.AddScoped<IErrorAnalysisService, ErrorAnalysisService>();
+            builder.Services.AddScoped<IPromptGenerationService, PromptGenerationService>();
+            builder.Services.AddScoped<IPromptBasedQualityService, PromptBasedQualityService>();
+            builder.Services.AddScoped<IStrictCompilationValidationService, StrictCompilationValidationService>();
+            builder.Services.AddScoped<ICodeConversionEngine, CodeConversionEngine>();
+            builder.Services.AddScoped<IFilePackagingService, FilePackagingService>();
+            builder.Services.AddScoped<ICompilationValidationService, CompilationValidationService>();
+            
+            // Cancellation token management for long-running conversions.
+            builder.Services.AddSingleton<CancellationTokenManager>();
+            builder.Services.AddScoped<ConversionCleanupService>();
+
+            // Incremental conversion workflow using the enhanced LLM pipeline.
+            builder.Services.AddScoped<Interfaces.Service.IMinimalProjectTemplateService, MinimalProjectTemplateService>();
+            builder.Services.AddScoped<Interfaces.Service.IFunctionalRequirementAnalyzer, FunctionalRequirementAnalyzer>();
+            builder.Services.AddScoped<Interfaces.Service.IIncrementalProjectBuilder, IncrementalProjectBuilderEnhanced>();
+            builder.Services.AddScoped<Interfaces.Service.IEnhancedCompilationValidator, EnhancedCompilationValidator>();
+
+            // Multi-stage AI agent pipeline.
+            builder.Services.AddScoped<MultiStageConversionOrchestrator>();
+
+            // Conversion orchestrators built on the incremental workflow.
+            builder.Services.AddScoped<IIncrementalConversionOrchestrator, IncrementalConversionOrchestrator>();
+            builder.Services.AddScoped<ICodeConversionOrchestrator>(provider => provider.GetRequiredService<IIncrementalConversionOrchestrator>());
+
+            // Public-facing conversion service wrapper and provider switching.
+            builder.Services.AddScoped<ICodeConversionService, CodeConversionServiceWrapper>();
+            builder.Services.AddScoped<ILLMProviderService, LLMProviderService>();
+
+            // Syntax validator used to auto-correct generated Razor files.
+            builder.Services.AddScoped<UsingStatementAnalyzer>();
+            builder.Services.AddScoped<NullSafetyConverter>();
+            builder.Services.AddScoped<CodeSyntaxValidatorService>();
+
+            // Prompt loader caches and supplies chat templates for prompting services.
+            builder.Services.AddScoped<PromptLoaderService>();
+
+            // Test validation services.
+            builder.Services.AddSingleton<IAIFixSuggestionService, AIFixSuggestionService>();
+            builder.Services.AddSingleton<StaticAnalysisService>();
+            builder.Services.AddScoped<ProjectPreparationService>();
+            builder.Services.AddScoped<CompilationTestService>();
+            builder.Services.AddSingleton<IFileStorageService, FileStorageService>();
+            builder.Services.AddSingleton<ITestJobStore, TestJobStore>();
+            builder.Services.AddScoped<IProjectTestService, ProjectTestService>();
+
+            builder.Services.AddSignalR();
+
+            builder.Services.AddControllers();
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("code-update-project", policy =>
+                {
+                    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? new string[] { "http://localhost:3000" };
+                    policy.WithOrigins(allowedOrigins)
+                    // 🔒 只允許必要的 HTTP 方法
+                    .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                    // 🔒 只允許必要的標頭
+                    .WithHeaders("Content-Type", "Authorization", "X-Requested-With", "Accept")
+                    .AllowCredentials()
+                    // 🔒 暴露自定義標頭
+                    .WithExposedHeaders("Content-Disposition");
+                });
+            });
+            builder.WebHost.ConfigureKestrel(serverOptions =>
+            {
+                serverOptions.Limits.MaxRequestBodySize = 200 * 1024 * 1024; // 200MB
+            }); // Added
+            // Ensure storage base path exists
+            try
+            {
+                var storageBase = builder.Configuration.GetSection("FileStorageSettings").GetValue<string>("BasePath");
+                if (!string.IsNullOrWhiteSpace(storageBase))
+                {
+                    Directory.CreateDirectory(Path.GetFullPath(storageBase));
+                }
+            }
+            catch { /* ignore */ }
+            var app = builder.Build();
+
+            // Configure the HTTP request pipeline.
+
+            //app.UseHttpsRedirection();
+            app.UseCors("code-update-project");
+
+            // 🔒 添加安全響應標頭
+            app.Use(async (context, next) =>
+            {
+                // 防止 Clickjacking 攻擊
+                context.Response.Headers["X-Frame-Options"] = "DENY";
+                // 防止 MIME 類型嗅探
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                // 啟用 XSS 過濾
+                context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
+                // Referrer Policy
+                context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                // 移除伺服器版本資訊
+                context.Response.Headers.Remove("Server");
+                context.Response.Headers.Remove("X-Powered-By");
+                // Content Security Policy
+                context.Response.Headers["Content-Security-Policy"] = 
+                    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;";
+                
+                await next();
+            });
+
+            app.UseAuthorization();
+
+            // Health check endpoint.
+            app.MapGet("/health", () => Results.Ok(new {
+                Status = "Healthy",
+                Timestamp = DateTime.UtcNow,
+                Version = "1.0.0"
+            }));
+
+            app.MapControllers();
+            app.MapHub<ReportHub>("/reportHub");
+
+            Log.Information("應用程式已啟動");
+            app.Run();
+            }
+            catch (Exception ex)
+            {
+                Log.Fatal(ex, "應用程式啟動失敗");
+                throw;
+            }
+            finally
+            {
+                Log.CloseAndFlush();
+            }
+        }
+    }
+}

@@ -1,0 +1,171 @@
+﻿# C# Null 安全性修復指南
+
+## 目標
+修復 C# 8.0+ nullable reference types 相關的編譯警告和錯誤，特別是 CS8604 類型的 Null 參考警告。
+
+## 常見 Null 安全性問題
+
+### 1. CS8604 - Null 參考引數警告
+**錯誤**: `warning CS8604: 'void ModelStateDictionary.AddModelError(string key, string errorMessage)' 中的參數 'errorMessage' 可能有 Null 參考引數。`
+
+**修復策略**:
+```csharp
+// 問題程式碼
+ModelState.AddModelError("key", errorMessage);
+
+// 修復方式1: Null 檢查
+if (!string.IsNullOrEmpty(errorMessage))
+{
+    ModelState.AddModelError("key", errorMessage);
+}
+
+// 修復方式2: Null-coalescing operator
+ModelState.AddModelError("key", errorMessage ?? "未知錯誤");
+
+// 修復方式3: 明確檢查並提供預設值
+ModelState.AddModelError("key", errorMessage?.Trim() ?? "操作失敗");
+```
+
+### 2. CS8618 - 非 Nullable 欄位未初始化
+```csharp
+// 問題程式碼
+public class UserModel
+{
+    public string Name { get; set; }
+}
+
+// 修復方式
+public class UserModel
+{
+    public string Name { get; set; } = string.Empty;
+    // 或
+    public string? Name { get; set; }
+}
+```
+
+### 3. CS8625 - 無法轉換 Null 常值
+```csharp
+// 問題程式碼
+string result = null;
+
+// 修復方式
+string? result = null;
+```
+
+## 修復模式
+
+### 1. 方法參數檢查
+```csharp
+public void ProcessData(string? input)
+{
+    if (string.IsNullOrEmpty(input))
+    {
+        throw new ArgumentException("輸入不能為空", nameof(input));
+    }
+    
+    // 處理邏輯
+}
+```
+
+### 2. 屬性設定
+```csharp
+// 使用 null-forgiving operator 當您確定值不會是 null
+public string Name { get; set; } = null!;
+
+// 使用 nullable 類型
+public string? Description { get; set; }
+
+// 使用預設值
+public string Title { get; set; } = "預設標題";
+```
+
+### 3. 方法回傳值處理
+```csharp
+public string? GetUserName(int userId)
+{
+    var user = GetUser(userId);
+    return user?.Name; // 使用 null-conditional operator
+}
+```
+
+## ASP.NET Core 特定修復
+
+### ModelState 錯誤處理
+```csharp
+// 安全的 ModelState 錯誤添加
+public void AddModelError(string key, string? errorMessage)
+{
+    ModelState.AddModelError(key, errorMessage ?? "驗證失敗");
+}
+```
+
+### Controller 動作方法
+```csharp
+[HttpPost]
+public IActionResult Login(LoginViewModel? model)
+{
+    if (model == null)
+    {
+        return BadRequest("模型不能為空");
+    }
+    
+    if (!ModelState.IsValid)
+    {
+        return View(model);
+    }
+    
+    // 處理邏輯
+}
+```
+
+### 服務注入檢查
+```csharp
+public class UserService
+{
+    private readonly ILogger<UserService> _logger;
+    
+    public UserService(ILogger<UserService>? logger)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+}
+```
+
+## 修復檢查清單
+
+### ✅ 必須檢查的項目
+1. **方法參數**: 檢查所有 string 參數是否需要 null 檢查
+2. **屬性設定**: 確保所有非 nullable 屬性有適當的預設值
+3. **方法回傳**: 使用適當的 nullable 類型或確保不回傳 null
+4. **ModelState**: 所有 AddModelError 呼叫都要處理 null 訊息
+5. **字串操作**: 使用 null-conditional operators (?.)
+6. **集合初始化**: 確保集合屬性不會是 null
+
+### 🔄 常用修復模式
+- `?.` (null-conditional operator)
+- `??` (null-coalescing operator)  
+- `??=` (null-coalescing assignment)
+- `!` (null-forgiving operator) - 謹慎使用
+- `string.IsNullOrEmpty()` 或 `string.IsNullOrWhiteSpace()`
+
+## 輸出格式
+```json
+{
+  "issues": [
+    {
+      "type": "NullReference",
+      "code": "CS8604",
+      "description": "參數可能有 Null 參考引數",
+      "line": 35,
+      "column": 48,
+      "severity": "Warning",
+      "fix": "使用 null-coalescing operator 提供預設值"
+    }
+  ],
+  "fixedCode": "修復後的程式碼",
+  "isNullSafe": true
+}
+```
+
+**重點**: 優先使用 null-coalescing operators (`??`) 而不是複雜的 if 檢查，保持程式碼簡潔。
+

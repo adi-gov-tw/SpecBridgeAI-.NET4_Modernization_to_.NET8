@@ -1,0 +1,7 @@
+@model CodeUpdateAIBackEnd.Models.ErrorViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Error " + Model.StatusCode;
+}
+<h1>Error @Model.StatusCode</h1>
+<p>@Model.Message</p>

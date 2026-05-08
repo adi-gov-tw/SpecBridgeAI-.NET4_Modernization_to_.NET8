@@ -1,0 +1,60 @@
+# See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+
+# Compiled output
+/dist
+/tmp
+/out-tsc
+/bazel-out
+
+# Node
+/node_modules
+npm-debug.log
+yarn-error.log
+
+# IDEs and editors
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/*
+
+# Miscellaneous
+/.angular/cache
+.sass-cache/
+/connect.lock
+/coverage
+/libpeerconnection.log
+testem.log
+/typings
+
+# System files
+.DS_Store
+Thumbs.db
+
+
+
+**/*.pem
+**/*.crt
+**/*.key
+node_modules/
+CodeUpdateAI/backend/bin/Debug/net9.0/Chrome/Win64-138.0.7204.101/chrome-win64/resources/accessibility/reading_mode_gdocs_helper_manifest.json
+CodeUpdateAI/backend/bin/Debug/net9.0/ChromeHeadlessShell/Win64-138.0.7204.101/chrome-headless-shell-win64/resources/accessibility/reading_mode_gdocs_helper_manifest.json
+CodeUpdateAI/frontend/.next/cache/.rscinfo
+CodeUpdateAI/frontend/.next/cache/.previewinfo
+CodeUpdateAI/frontend/.next/cache/.previewinfo
+CodeUpdateAI/frontend/.next/server/server-reference-manifest.json
+CodeUpdateAI/frontend/.next/prerender-manifest.json
+CodeUpdateAI/frontend/.next/prerender-manifest.json
+CodeUpdateAI/frontend/.next/server/middleware-manifest.json
+CodeUpdateAI/frontend/.next/server/middleware-manifest.json
+CodeUpdateAI/frontend/.next/server/middleware-manifest.json

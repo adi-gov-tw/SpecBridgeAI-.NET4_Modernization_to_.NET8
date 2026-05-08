@@ -1,0 +1,4 @@
+﻿請分析以下專案的套件內容，並提供升級建議、相容性評估和潛在風險。請以繁體中文回答，並確保輸出為 JSON 格式的 PackageInfo 物件陣列。**只回傳 JSON，不要包含任何額外的文字或解釋。**對於每個套件，請特別關注 `compatibility`、`usage`、`action` 和 `geminiAnalysis` 欄位，並填寫這些欄位。如果可能，也請提供 `latestVersion`。
+
+{{PackageContentJson}}
+

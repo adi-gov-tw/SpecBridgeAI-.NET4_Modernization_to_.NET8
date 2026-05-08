@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  backend-dev:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: codeupdate-backend-dev
+    ports:
+      - "5098:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:80
+      - FileStorageSettings__BasePath=${FILE_STORAGE_BASE_PATH:-/app/data}
+      - LLMProvider=${LLMProvider:-GptOss}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./backend:/src  # ?‹ç™¼?‚æ?è¼‰æ?ä»?¢¼
+    restart: unless-stopped
+    networks:
+      - app-network-dev
+
+  frontend-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+    container_name: codeupdate-frontend-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+    volumes:
+      - ./frontend:/app  # ?‹ç™¼?‚æ?è¼‰æ?ä»?¢¼
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend-dev
+    restart: unless-stopped
+    networks:
+      - app-network-dev
+
+networks:
+  app-network-dev:
+    driver: bridge
+
+volumes:
+  data:
+  logs:
+
+

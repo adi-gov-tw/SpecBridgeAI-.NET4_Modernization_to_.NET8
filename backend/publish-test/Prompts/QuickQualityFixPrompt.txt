@@ -1,0 +1,162 @@
+﻿🔍 **程式碼品質最終檢查與自動修復**
+
+你剛剛完成了 .NET 8 程式碼轉換，現在需要進行最終的品質檢查和自動修復。
+
+## 📝 待檢查的程式碼
+**檔案**: {0}
+```{1}
+{2}
+```
+
+## 🚨 **CRITICAL - 中文內容檢查** (最高優先級)
+- [ ] **中文字符**: 程式碼中是否包含任何中文字符？(如：，。：；「」等)
+- [ ] **中文描述**: 是否有中文描述被錯誤解析為程式碼？
+- [ ] **語法混雜**: 是否有「- 此檔案為...」這種描述性文字？
+- [ ] **標點符號**: 中文標點是否已轉換為英文或移除？
+
+如發現中文內容錯誤，必須：
+1. 完全移除中文描述性文字
+2. 將功能描述轉換為實際的 C# 程式碼
+3. 確保生成的程式碼符合 .NET 8 標準
+
+## 🎯 **RAZOR 語法檢查** (極高優先級)
+如果檔案是 .cshtml (Razor 視圖)，必須特別檢查：
+- [ ] **變數作用域**: `@{ var x = ... }` 中定義的變數是否在 HTML 中正確使用？
+- [ ] **HTML 標籤完整性**: 所有開始標籤是否都有結束標籤？
+- [ ] **按鈕渲染**: 按鈕是否有正確的 Bootstrap 類別和完整的 HTML 標籤？
+- [ ] **Layout 檔案**: `_Layout.cshtml` 中的 `title` 等變數是否正確處理？
+- [ ] **表單元素**: 表單是否有正確的驗證和標籤助手？
+- [ ] **Error 頁面**: `Error.cshtml` 中的 `requestId` 變數是否正確處理？
+- [ ] **@model 指令**: 視圖是否有正確的 @model 指令？
+- [ ] **Razor 表達式**: `@variable` 和 `@(expression)` 語法是否正確？
+- [ ] **程式碼區塊**: `@{ }` 內的 C# 程式碼是否完整且正確？
+- [ ] **擴充方法禁止 (CS1106)**: `@functions` 區塊中是否有使用 `this` 關鍵字定義擴充方法？
+
+❌ **常見 Razor 錯誤**:
+```razor
+@* ❌ CS1106: 擴充方法必須在非泛型靜態類別中定義 *@
+@functions {
+    public static string Format(this string s) => s.ToUpper();
+}
+@{
+    var requestId = ViewData["RequestId"] as string;
+}
+@if (!string.IsNullOrEmpty(requestId))  // ❌ 變數作用域錯誤
+
+@{
+    Layout = null;
+    var title = ViewData["Title"] as string ?? "預設標題";
+}
+<title>@title</title>  // ❌ Layout 檔案變數作用域錯誤
+
+<a href="/Login" class="btn btn-primary">Go to Login  <!-- ❌ HTML 標籤未閉合 -->
+```
+
+✅ **正確 Razor 語法**:
+```razor
+@{
+    var requestId = ViewData["RequestId"] as string;
+    if (!string.IsNullOrEmpty(requestId))
+    {
+        <p>@requestId</p>  // ✅ 在同一個程式碼區塊內
+    }
+}
+
+@{
+    Layout = null;
+}
+<title>@(ViewData["Title"] as string ?? "預設標題")</title>  // ✅ 直接表達式
+
+<a asp-controller="Login" asp-action="Index" class="btn btn-primary">Go to Login</a>  // ✅ 完整標籤與標籤助手
+```
+
+## ⚡ **立即修復清單** (必須全部檢查)
+
+### 🔧 **編譯錯誤** (高優先級)
+- [ ] **命名空間**: 缺少 `using Microsoft.AspNetCore.Mvc;` 或其他必要的 using？
+- [ ] **繼承問題**: Controller 類別是否正確繼承 `ControllerBase`？  
+- [ ] **屬性標記**: Action 方法是否缺少 `[HttpGet]`, `[HttpPost]` 等屬性？
+- [ ] **返回類型**: 是否使用了正確的 `IActionResult` 或 `Task<IActionResult>`？
+- [ ] **命名匹配**: 類別名稱是否與檔案名稱匹配？
+- [ ] **Razor 語法**: `@model` 指令是否存在且正確？
+- [ ] **Checkbox 類型**: checkbox 綁定的屬性是否為 `bool`（非 `bool?`）？
+
+### 🎯 **表單控制項類型** (高優先級)
+- [ ] **下拉選單 vs 勾選框**: 規格中的「下拉選單」是否使用 `<select>` 而非 `<input type="checkbox">`？
+- [ ] **多選下拉**: 規格中的「多選下拉選單」是否使用 `<select multiple>` 而非多個 checkbox？
+- [ ] **部門/員工/狀態/類別**: 這些欄位通常是下拉選單，不是勾選框！
+- [ ] **日期選擇器**: 規格中的「日期選擇器」是否使用 `<input type="date">`？
+- [ ] **勾選框僅用於是/否**: checkbox 應只用於布林值開關（啟用/停用、同意/不同意）
+
+### 🎯 **UI Label 文字** (高優先級)
+- [ ] **禁止規格描述當 Label**: Label 是否顯示「（例如：上班、下班、外勤等），為必填欄位」這類描述？
+- [ ] **禁止技術說明當 Label**: Label 是否顯示「來源於 ViewBag」「以逗號分隔」等技術描述？
+- [ ] **正確 Label**: 「簽到方式」「補卡原因」「部門」「員工」等簡短文字
+- [ ] **資料顯示欄位**: 規格中「資料顯示」+「來源於 ViewBag.XXX」的欄位是否有在 View 中顯示？
+- [ ] **ViewBag 設定**: Controller 是否有設定 ViewBag (使用 User.FindFirst，禁止 Session)？
+
+### 🔴 **禁止使用 Session** (最高優先級)
+- [ ] **禁止 HttpContext.Session**: 程式碼中是否有 `HttpContext.Session.GetString()`？
+- [ ] **Session 會報錯**: "Session has not been configured for this application"
+- [ ] **改用 Claims**: `User.FindFirst("EmpID")?.Value` 或服務注入
+- [ ] **禁止 Session 相關**: GetString、SetString、Session.Clear() 都禁止使用
+
+### 🔴 **ILogger 擴充方法錯誤 (CS1973)** (最高優先級)
+- [ ] **禁止字串插値使用動態型別**: `_logger.LogInformation($"..{dynamicVar}..")` 會報錯
+- [ ] **正確寫法**: 使用結構化日誌參數
+
+**錯誤範例 (CS1973)**:
+```csharp
+// ❌ 錯誤: 使用字串插値會導致擴充方法無法動態分派
+_logger.LogInformation($"簽到成功: {model.ClockInType}");
+_logger.LogWarning($"簽到失敗: {result.Message}");
+```
+
+**正確範例**:
+```csharp
+// ✅ 正確: 使用結構化日誌參數 (placeholder + 參數)
+_logger.LogInformation("簽到成功: {ClockInType}", model.ClockInType);
+_logger.LogWarning("簽到失敗: {Message}", result.Message);
+_logger.LogError("錯誤發生: {Error}, 使用者: {User}", ex.Message, userId);
+```
+
+### 🎯 **ViewModel 類型錯誤** (高優先級)
+- [ ] **Nullable Boolean**: `bool?` 屬性不能與 `<input type="checkbox" asp-for="...">` 搭配使用
+- [ ] **修正方式**: 將 `public bool? IsUrgent { get; set; }` 改為 `public bool IsUrgent { get; set; } = false;`
+
+### 🎯 **ASP.NET Core 相容性** (中優先級)  
+- [ ] **路由**: `[Route]` 屬性是否正確？
+- [ ] **依賴注入**: 建構函式參數和私有欄位是否正確？
+- [ ] **🆕 DI 服務註冊**: Controller 依賴的服務是否在 Program.cs 中註冊？
+  - 檢查 IAuthService, IUserService 等是否已註冊
+  - 確認服務生命週期選擇正確 (Scoped/Transient/Singleton)
+  - 驗證服務實作類別是否存在
+- [ ] **模型綁定**: `[FromForm]`, `[FromBody]` 等是否正確使用？
+- [ ] **HTML 屬性**: 是否有適當空格分隔 (`class="a" type="b"`)？
+
+### ⭐ **.NET 8 現代化** (低優先級)
+- [ ] **檔案範圍命名空間**: 使用 `namespace MyApp.Controllers;` 而不是包裹式？
+- [ ] **Nullable**: 是否啟用了 nullable reference types？  
+- [ ] **非同步**: 是否正確使用 `async/await`？
+- [ ] **新語法**: 是否使用了 C# 最新語法特性？
+
+## 🛠️ **自動修復並輸出**
+
+請按以下格式輸出修復後的程式碼：
+
+```json
+{{
+  "hasIssues": true/false,
+  "fixedIssues": [
+    "加入 using Microsoft.AspNetCore.Mvc",
+    "修正 Controller 繼承",
+    "加入 [HttpGet] 屬性"
+  ],
+  "finalCode": "修復後的完整程式碼..."
+}}
+```
+
+**重要**: 如果沒有發現任何問題，請設定 `hasIssues: false` 並原樣返回程式碼。
+
+**開始檢查和修復...**
+

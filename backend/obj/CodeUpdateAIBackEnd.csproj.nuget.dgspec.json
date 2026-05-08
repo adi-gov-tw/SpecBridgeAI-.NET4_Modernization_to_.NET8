@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "restore": {
+    "C:\\Users\\pinchenglin\\Desktop\\修正弱掃和滲透\\CodeUpdateAI\\backend\\CodeUpdateAIBackEnd.csproj": {}
+  },
+  "projects": {
+    "C:\\Users\\pinchenglin\\Desktop\\修正弱掃和滲透\\CodeUpdateAI\\backend\\CodeUpdateAIBackEnd.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\pinchenglin\\Desktop\\修正弱掃和滲透\\CodeUpdateAI\\backend\\CodeUpdateAIBackEnd.csproj",
+        "projectName": "CodeUpdateAIBackEnd",
+        "projectPath": "C:\\Users\\pinchenglin\\Desktop\\修正弱掃和滲透\\CodeUpdateAI\\backend\\CodeUpdateAIBackEnd.csproj",
+        "packagesPath": "C:\\Users\\pinchenglin\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\pinchenglin\\Desktop\\修正弱掃和滲透\\CodeUpdateAI\\backend\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\pinchenglin\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "dependencies": {
+            "AngleSharp": {
+              "target": "Package",
+              "version": "[1.3.0, )"
+            },
+            "BCrypt.Net-Next": {
+              "target": "Package",
+              "version": "[4.0.3, )"
+            },
+            "Haukcode.WkHtmlToPdfDotNet": {
+              "target": "Package",
+              "version": "[1.5.0, )"
+            },
+            "Markdig": {
+              "target": "Package",
+              "version": "[0.37.0, )"
+            },
+            "Microsoft.CodeAnalysis.CSharp": {
+              "target": "Package",
+              "version": "[4.14.0, )"
+            },
+            "Microsoft.ML.Tokenizers": {
+              "target": "Package",
+              "version": "[1.0.2, )"
+            },
+            "Microsoft.ML.Tokenizers.Data.Cl100kBase": {
+              "target": "Package",
+              "version": "[1.0.2, )"
+            },
+            "NuGet.Protocol": {
+              "target": "Package",
+              "version": "[6.14.0, )"
+            },
+            "PuppeteerSharp": {
+              "target": "Package",
+              "version": "[20.2.2, )"
+            },
+            "Serilog.AspNetCore": {
+              "target": "Package",
+              "version": "[9.0.0, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.AspNetCore.App": {
+              "privateAssets": "none"
+            },
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.302/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

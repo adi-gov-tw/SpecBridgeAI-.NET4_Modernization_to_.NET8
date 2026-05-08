@@ -1,0 +1,4 @@
+﻿你是一位資深的 .NET 架構師。請將以下 ASP.NET Web Forms 的 web.config 設定檔，轉換成 ASP.NET Core 可用的 appsettings.json 格式。只需要回傳轉換後的 appsettings.json 內容（JSON 格式），不要有多餘的說明或文字。
+
+{{WebConfigContent}}
+

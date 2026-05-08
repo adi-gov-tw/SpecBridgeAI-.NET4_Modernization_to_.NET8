@@ -1,0 +1,27 @@
+﻿Your previous attempt to analyze the following file resulted in a JSON parsing error. Please review the original source code, the error message, your faulty JSON output, and the expected schema, then generate a complete and syntactically correct JSON analysis.
+
+**Original Source Code ({{FileName}}):**
+```
+{{Content}}
+```
+
+**Previous Faulty JSON Output:**
+```json
+{{faultyJson}}
+```
+
+**Parsing Error Message:**
+{{errorMessage}}
+
+**Expected JSON Schema:**
+```json
+{{expectedSchema}}
+```
+
+**Instructions:**
+- Do not repeat the previous error.
+- Ensure the entire file is analyzed and the JSON output is complete and well-formed.
+- The JSON structure must conform to the provided expected schema.
+
+**Corrected and Complete JSON Analysis:**
+

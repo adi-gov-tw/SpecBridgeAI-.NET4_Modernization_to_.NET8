@@ -1,0 +1,6 @@
+@CodeUpdateAIBackEnd_HostAddress = http://localhost:5098
+
+GET {{CodeUpdateAIBackEnd_HostAddress}}/health
+Accept: application/json
+
+###

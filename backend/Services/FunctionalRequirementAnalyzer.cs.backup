@@ -1,0 +1,547 @@
+using CodeUpdateAIBackEnd.Models;
+using CodeUpdateAIBackEnd.Interfaces.Service;
+using System.Text.Json;
+
+namespace CodeUpdateAIBackEnd.Services
+{
+    /// <summary>
+    /// 功能需求分析服務實作
+    /// </summary>
+    public class FunctionalRequirementAnalyzer : IFunctionalRequirementAnalyzer
+    {
+        private readonly ILogger<FunctionalRequirementAnalyzer> _logger;
+
+        public FunctionalRequirementAnalyzer(ILogger<FunctionalRequirementAnalyzer> logger)
+        {
+            _logger = logger;
+        }
+
+        /// <summary>
+        /// 分析功能需求並建立實施計劃
+        /// </summary>
+        public async Task<FunctionalRequirementPlan> AnalyzeFunctionalRequirementsAsync(ConversionJob job)
+        {
+            _logger.LogInformation("🎯 開始分析功能需求");
+
+            var plan = new FunctionalRequirementPlan
+            {
+                ProjectName = ExtractProjectName(job),
+                AnalysisSource = "intermediate_json"
+            };
+
+            try
+            {
+                // 1. 從中介檔案提取功能模組
+                var modules = await ExtractFunctionalModulesAsync(job.IntermediateJsonContent ?? "{}");
+                
+                // 2. 優先級排序
+                modules = await PrioritizeFunctionalModulesAsync(modules);
+                
+                // 3. 識別依賴
+                var dependencies = await IdentifyRequiredDependenciesAsync(modules);
+                
+                plan.FunctionalModules = modules;
+                plan.RequiredDependencies = dependencies;
+                plan.EstimatedComplexity = CalculateComplexity(modules);
+
+                _logger.LogInformation("✅ 功能需求分析完成: {ModuleCount} 個模組, 複雜度: {Complexity}", 
+                    modules.Count, plan.EstimatedComplexity);
+
+                return plan;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ 功能需求分析失敗");
+                return CreateFallbackPlan(job);
+            }
+        }
+
+        /// <summary>
+        /// 從分析 JSON 中提取功能模組 - 支援新的檔案分析格式
+        /// </summary>
+        public Task<List<FunctionalModule>> ExtractFunctionalModulesAsync(string analysisJson)
+        {
+            _logger.LogInformation("📋 從分析結果提取功能模組");
+
+            var modules = new List<FunctionalModule>();
+
+            try
+            {
+                // 檢查是否為空或預設值
+                if (string.IsNullOrWhiteSpace(analysisJson) || analysisJson.Trim() == "{}")
+                {
+                    _logger.LogWarning("⚠️ 中介 JSON 為空，產生預設功能模組");
+                    return Task.FromResult(GenerateDefaultFunctionalModules());
+                }
+
+                var analysisArray = JsonSerializer.Deserialize<JsonElement[]>(analysisJson);
+
+                if (analysisArray == null)
+                {
+                    _logger.LogWarning("⚠️ JSON 解析失敗，產生預設功能模組");
+                    return Task.FromResult(GenerateDefaultFunctionalModules());
+                }
+
+                _logger.LogInformation("📊 解析到 {FileCount} 個檔案的分析結果", analysisArray.Length);
+
+                // 按照架構角色分組處理檔案
+                var fileGroups = analysisArray.GroupBy(file =>
+                {
+                    if (file.TryGetProperty("ArchitecturalRole", out var role))
+                    {
+                        var roleText = role.GetString() ?? "";
+                        if (roleText.Contains("UI") || roleText.Contains("Web Form"))
+                            return "UI";
+                        else if (roleText.Contains("Code‑Behind") || roleText.Contains("事件"))
+                            return "Controller";
+                        else if (roleText.Contains("組態") || roleText.Contains("設定"))
+                            return "Configuration";
+                        else if (roleText.Contains("解決方案") || roleText.Contains("專案"))
+                            return "Project";
+                    }
+                    return "Other";
+                });
+
+                foreach (var group in fileGroups)
+                {
+                    var module = CreateFunctionalModuleFromGroup(group.Key, group.ToList());
+                    if (module != null)
+                    {
+                        modules.Add(module);
+                        _logger.LogInformation("✅ 建立功能模組: {ModuleName} ({FileCount} 個檔案)", 
+                            module.Name, module.Files.Count);
+                    }
+                }
+
+                // 如果沒有建立任何模組，產生預設模組
+                if (modules.Count == 0)
+                {
+                    _logger.LogWarning("⚠️ 未能建立任何功能模組，產生預設模組");
+                    return Task.FromResult(GenerateDefaultFunctionalModules());
+                }
+
+                return Task.FromResult(modules);
+            }
+            catch (JsonException jsonEx)
+            {
+                _logger.LogError(jsonEx, "❌ JSON 解析失敗");
+                return Task.FromResult(GenerateDefaultFunctionalModules());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ 提取功能模組失敗");
+                return Task.FromResult(GenerateDefaultFunctionalModules());
+            }
+        }
+
+                // 提取資料庫功能
+                if (analysisData.TryGetProperty("database", out var database))
+                {
+                    var dbModule = ExtractDatabaseModule(database);
+                    if (dbModule != null) modules.Add(dbModule);
+                }
+
+                // 提取認證授權功能
+                if (analysisData.TryGetProperty("authentication", out var auth) || 
+                    ContainsAuthenticationFeatures(analysisJson))
+                {
+                    var authModule = CreateAuthenticationModule();
+                    modules.Add(authModule);
+                }
+
+                _logger.LogInformation("✅ 成功提取 {ModuleCount} 個功能模組", modules.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "⚠️ JSON 解析失敗，使用備用提取邏輯");
+                modules = ExtractModulesFromRawText(analysisJson);
+            }
+
+            return Task.FromResult(modules);
+        }
+
+        /// <summary>
+        /// 功能模組優先級排序
+        /// </summary>
+        public Task<List<FunctionalModule>> PrioritizeFunctionalModulesAsync(List<FunctionalModule> modules)
+        {
+            _logger.LogInformation("📊 對功能模組進行優先級排序");
+
+            var prioritized = modules.OrderBy(GetModulePriority).ThenBy(m => m.Name).ToList();
+
+            // 設定執行順序
+            for (int i = 0; i < prioritized.Count; i++)
+            {
+                prioritized[i].ExecutionOrder = i + 1;
+            }
+
+            _logger.LogInformation("✅ 優先級排序完成");
+            return Task.FromResult(prioritized);
+        }
+
+        /// <summary>
+        /// 識別所需依賴
+        /// </summary>
+        public Task<List<string>> IdentifyRequiredDependenciesAsync(List<FunctionalModule> modules)
+        {
+            _logger.LogInformation("🔍 識別所需的 NuGet 套件依賴");
+
+            var dependencies = new HashSet<string>();
+
+            // 基本套件
+            dependencies.Add("Microsoft.AspNetCore.Mvc");
+
+            // 根據功能模組添加特定依賴
+            foreach (var module in modules)
+            {
+                switch (module.Type)
+                {
+                    case FunctionalModuleType.Database:
+                        dependencies.Add("Microsoft.EntityFrameworkCore");
+                        dependencies.Add("Microsoft.EntityFrameworkCore.SqlServer");
+                        dependencies.Add("Microsoft.EntityFrameworkCore.Tools");
+                        break;
+
+                    case FunctionalModuleType.Authentication:
+                        dependencies.Add("Microsoft.AspNetCore.Identity");
+                        dependencies.Add("Microsoft.AspNetCore.Identity.EntityFrameworkCore");
+                        break;
+
+                    case FunctionalModuleType.API:
+                        dependencies.Add("Swashbuckle.AspNetCore");
+                        break;
+
+                    case FunctionalModuleType.Logging:
+                        dependencies.Add("Serilog");
+                        dependencies.Add("Serilog.AspNetCore");
+                        break;
+
+                    case FunctionalModuleType.Configuration:
+                        dependencies.Add("Microsoft.Extensions.Configuration");
+                        break;
+
+                    case FunctionalModuleType.Validation:
+                        dependencies.Add("FluentValidation");
+                        dependencies.Add("FluentValidation.AspNetCore");
+                        break;
+                }
+
+                // 從模組描述中識別額外依賴
+                if (module.Description.Contains("JSON", StringComparison.OrdinalIgnoreCase))
+                    dependencies.Add("Newtonsoft.Json");
+
+                if (module.Description.Contains("AutoMapper", StringComparison.OrdinalIgnoreCase))
+                    dependencies.Add("AutoMapper");
+
+                if (module.Description.Contains("MediatR", StringComparison.OrdinalIgnoreCase))
+                    dependencies.Add("MediatR");
+            }
+
+            var result = dependencies.ToList();
+            _logger.LogInformation("✅ 識別出 {DependencyCount} 個必要依賴", result.Count);
+
+            return Task.FromResult(result);
+        }
+
+        #region 私有輔助方法
+
+        private FunctionalModule? ExtractControllerModule(JsonElement controller)
+        {
+            try
+            {
+                var name = GetJsonProperty(controller, "name", "fileName", "class");
+                var description = GetJsonProperty(controller, "description", "summary", "purpose");
+                var actions = GetJsonPropertyArray(controller, "actions", "methods", "endpoints");
+
+                if (string.IsNullOrEmpty(name)) return null;
+
+                return new FunctionalModule
+                {
+                    Name = SanitizeName(name),
+                    Type = FunctionalModuleType.Controller,
+                    Description = description ?? $"控制器: {name}",
+                    Files = new List<string> { $"Controllers/{SanitizeName(name)}.cs" },
+                    Dependencies = ExtractDependenciesFromActions(actions),
+                    Complexity = CalculateControllerComplexity(actions),
+                    IsCore = name.Contains("Home", StringComparison.OrdinalIgnoreCase) ||
+                            name.Contains("Main", StringComparison.OrdinalIgnoreCase)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "⚠️ 提取控制器模組失敗");
+                return null;
+            }
+        }
+
+        private FunctionalModule? ExtractModelModule(JsonElement model)
+        {
+            try
+            {
+                var name = GetJsonProperty(model, "name", "className", "entity");
+                var description = GetJsonProperty(model, "description", "purpose");
+                var properties = GetJsonPropertyArray(model, "properties", "fields", "attributes");
+
+                if (string.IsNullOrEmpty(name)) return null;
+
+                return new FunctionalModule
+                {
+                    Name = SanitizeName(name),
+                    Type = FunctionalModuleType.Model,
+                    Description = description ?? $"資料模型: {name}",
+                    Files = new List<string> { $"Models/{SanitizeName(name)}.cs" },
+                    Dependencies = new List<string>(),
+                    Complexity = Math.Min(properties.Count * 0.2, 1.0), // 屬性數量影響複雜度
+                    IsCore = true // 模型通常是核心組件
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "⚠️ 提取模型模組失敗");
+                return null;
+            }
+        }
+
+        private FunctionalModule? ExtractServiceModule(JsonElement service)
+        {
+            try
+            {
+                var name = GetJsonProperty(service, "name", "className", "service");
+                var description = GetJsonProperty(service, "description", "purpose");
+
+                if (string.IsNullOrEmpty(name)) return null;
+
+                return new FunctionalModule
+                {
+                    Name = SanitizeName(name),
+                    Type = FunctionalModuleType.Service,
+                    Description = description ?? $"業務服務: {name}",
+                    Files = new List<string> { $"Services/{SanitizeName(name)}.cs" },
+                    Dependencies = new List<string>(),
+                    Complexity = 0.7, // 服務通常有中等複雜度
+                    IsCore = name.Contains("Core", StringComparison.OrdinalIgnoreCase) ||
+                            name.Contains("Main", StringComparison.OrdinalIgnoreCase)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "⚠️ 提取服務模組失敗");
+                return null;
+            }
+        }
+
+        private FunctionalModule? ExtractDatabaseModule(JsonElement database)
+        {
+            return new FunctionalModule
+            {
+                Name = "DatabaseContext",
+                Type = FunctionalModuleType.Database,
+                Description = "Entity Framework 資料庫上下文",
+                Files = new List<string> { "Data/ApplicationDbContext.cs" },
+                Dependencies = new List<string> { "Microsoft.EntityFrameworkCore" },
+                Complexity = 0.8,
+                IsCore = true
+            };
+        }
+
+        private FunctionalModule CreateAuthenticationModule()
+        {
+            return new FunctionalModule
+            {
+                Name = "Authentication",
+                Type = FunctionalModuleType.Authentication,
+                Description = "使用者認證和授權系統",
+                Files = new List<string> 
+                { 
+                    "Controllers/AccountController.cs",
+                    "Models/LoginViewModel.cs",
+                    "Models/RegisterViewModel.cs"
+                },
+                Dependencies = new List<string> { "Microsoft.AspNetCore.Identity" },
+                Complexity = 1.0,
+                IsCore = true
+            };
+        }
+
+        private List<FunctionalModule> ExtractModulesFromRawText(string text)
+        {
+            var modules = new List<FunctionalModule>();
+
+            // 基於文字內容的啟發式提取
+            if (text.Contains("Controller", StringComparison.OrdinalIgnoreCase))
+            {
+                modules.Add(new FunctionalModule
+                {
+                    Name = "BasicController",
+                    Type = FunctionalModuleType.Controller,
+                    Description = "基本控制器功能",
+                    Files = new List<string> { "Controllers/HomeController.cs" },
+                    Complexity = 0.5,
+                    IsCore = true
+                });
+            }
+
+            if (text.Contains("Model", StringComparison.OrdinalIgnoreCase) || 
+                text.Contains("Entity", StringComparison.OrdinalIgnoreCase))
+            {
+                modules.Add(new FunctionalModule
+                {
+                    Name = "DataModel",
+                    Type = FunctionalModuleType.Model,
+                    Description = "基本資料模型",
+                    Files = new List<string> { "Models/BaseModel.cs" },
+                    Complexity = 0.3,
+                    IsCore = true
+                });
+            }
+
+            // 如果沒有找到任何模組，創建一個基本的 Web API 模組作為起始點
+            if (!modules.Any())
+            {
+                _logger.LogWarning("⚠️ 未找到任何功能模組，創建基本 Web API 模組");
+                modules.Add(new FunctionalModule
+                {
+                    Name = "BasicWebAPI",
+                    Type = FunctionalModuleType.Controller,
+                    Description = "基本 Web API 控制器",
+                    Files = new List<string> { "Controllers/HomeController.cs" },
+                    Complexity = 0.4,
+                    IsCore = true,
+                    ExecutionOrder = 1
+                });
+            }
+
+            return modules;
+        }
+
+        private string GetJsonProperty(JsonElement element, params string[] possibleKeys)
+        {
+            foreach (var key in possibleKeys)
+            {
+                if (element.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String)
+                {
+                    return prop.GetString() ?? "";
+                }
+            }
+            return "";
+        }
+
+        private List<string> GetJsonPropertyArray(JsonElement element, params string[] possibleKeys)
+        {
+            foreach (var key in possibleKeys)
+            {
+                if (element.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.Array)
+                {
+                    return prop.EnumerateArray().Select(e => e.GetString() ?? "").Where(s => !string.IsNullOrEmpty(s)).ToList();
+                }
+            }
+            return new List<string>();
+        }
+
+        private List<string> ExtractDependenciesFromActions(List<string> actions)
+        {
+            var deps = new List<string>();
+            if (actions.Any(a => a.Contains("Database", StringComparison.OrdinalIgnoreCase)))
+                deps.Add("Database");
+            if (actions.Any(a => a.Contains("Auth", StringComparison.OrdinalIgnoreCase)))
+                deps.Add("Authentication");
+            return deps;
+        }
+
+        private double CalculateControllerComplexity(List<string> actions)
+        {
+            if (actions.Count == 0) return 0.3;
+            return Math.Min(0.2 + actions.Count * 0.1, 1.0);
+        }
+
+        private int GetModulePriority(FunctionalModule module)
+        {
+            // 優先級: 數字越小優先級越高
+            return module.Type switch
+            {
+                FunctionalModuleType.Configuration => 1,
+                FunctionalModuleType.Model => 2,
+                FunctionalModuleType.Database => 3,
+                FunctionalModuleType.Service => 4,
+                FunctionalModuleType.Authentication => 5,
+                FunctionalModuleType.Controller => 6,
+                FunctionalModuleType.View => 7,
+                FunctionalModuleType.API => 8,
+                _ => 9
+            };
+        }
+
+        private string CalculateComplexity(List<FunctionalModule> modules)
+        {
+            if (!modules.Any())
+            {
+                return "Low"; // 預設為低複雜度
+            }
+            
+            var avgComplexity = modules.Average(m => m.Complexity);
+            return avgComplexity switch
+            {
+                <= 0.3 => "Low",
+                <= 0.6 => "Medium",
+                <= 0.8 => "High",
+                _ => "Very High"
+            };
+        }
+
+        private bool ContainsAuthenticationFeatures(string content)
+        {
+            return content.Contains("login", StringComparison.OrdinalIgnoreCase) ||
+                   content.Contains("auth", StringComparison.OrdinalIgnoreCase) ||
+                   content.Contains("user", StringComparison.OrdinalIgnoreCase) ||
+                   content.Contains("password", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string SanitizeName(string name)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(name, @"[^\w]", "");
+        }
+
+        private string ExtractProjectName(ConversionJob job)
+        {
+            return "ModernizedApp"; // 簡化實作
+        }
+
+        private FunctionalRequirementPlan CreateFallbackPlan(ConversionJob job)
+        {
+            return new FunctionalRequirementPlan
+            {
+                ProjectName = ExtractProjectName(job),
+                FunctionalModules = new List<FunctionalModule>
+                {
+                    new FunctionalModule
+                    {
+                        Name = "BasicSetup",
+                        Type = FunctionalModuleType.Configuration,
+                        Description = "基本專案設置",
+                        Files = new List<string> { "Program.cs" },
+                        IsCore = true,
+                        ExecutionOrder = 1
+                    }
+                },
+                RequiredDependencies = new List<string> { "Microsoft.AspNetCore.Mvc" },
+                EstimatedComplexity = "Low"
+            };
+        }
+
+        #endregion
+    }
+
+    #region 功能需求相關模型
+
+    public class FunctionalRequirementPlan
+    {
+        public string ProjectName { get; set; } = "";
+        public List<FunctionalModule> FunctionalModules { get; set; } = new();
+        public List<string> RequiredDependencies { get; set; } = new();
+        public string EstimatedComplexity { get; set; } = "Medium";
+        public string AnalysisSource { get; set; } = "";
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+    }
+
+    #endregion
+}
